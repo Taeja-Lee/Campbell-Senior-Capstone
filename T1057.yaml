@@ -1,0 +1,65 @@
+# T1057 = Process Discovery
+# An attacker listing running processes to understand the system.
+
+schema_version: "1.0"               # Tells Python engine which format rules apply
+
+technique:                          # What behavior is this? 
+  id: "T1057"                       # Pure Metadata - no execution happens
+  name: "Process Discovery"
+  tactic: "Discovery"
+  mitre_url: "https://attack.mitre.org/techniques/T1057/"
+  platforms: ["Linux"]
+  description: "Adversaries may attempt to get information about running processes."
+  tags: ["post-compromise", "recon"]
+
+preconditions:                      # When is it allowed to run?
+  required_privilege: "user"        # Does not require admin/root
+  required_tools: ["ps"]            # Requires ps command (process status, display active prosscess currently running on the system)
+  environment:
+    os_family: "Linux"
+
+emulation:                          # What does the simulation actually do?
+  timeout_seconds: 10               # Timeout to prevents hangs and abuse. While safety + control
+  steps:                            # Core Behavior
+    - id: "step1"
+      name: "List running processes"
+      interpreter: "bash"
+      command: "ps aux"
+      working_dir: "/tmp"
+      env:
+        LANG: "C"
+      expect:
+        exit_code: 0
+        stdout_contains: ["PID"]
+
+telemetry:                          # What counts as "logged"?
+  expectations:
+    - id: "proc_exec"
+      type: "process_start"
+      match:
+        process_name: "ps"
+      required_for_logged: true     # Logging ≠ alerting  Logging = evidence exists somewhere
+
+detection:                          # What counts as "detected"?
+  tier: 2                           # Tier 2 = Behavior Mapped
+  rules:
+    - id: "map_to_t1057"            # If we saw the expected telemetry -> classify as T1057
+      type: "attck_mapping"
+      when:
+        all:
+          - telemetry_expectation_met: "proc_exec"      # If the process execution evidence exists...
+      then:
+        detected: true
+        confidence: 0.70
+        reason: "Observed process execution consistent with Process Discovery (T1057)"
+
+safety:                             # Why this won't get rejected?
+  destructive: false                # No destructive actions
+  network_required: false           # No network attacks
+  forbidden_patterns:               # Tells Python engine DO NOT EXECUTE THESE CODES
+    - "rm -rf"                      # rm(remove) -rf(everything inside with no promtes)
+    - "mkfs"                        # mkfs = Make filesystem (can be used to erase a disk)
+    - "dd if="                      # Overwirtes an entire disk with zeros
+    - ":(){:|:&};:"                 # Fork Bomb (DDoS)
+    - "shutdown"                    # Shuts sown or reboots the system
+  max_runtime_seconds: 10

@@ -1,0 +1,73 @@
+# T1087 = Account Discovery
+# Adversaries may attempt to get a listing of valid accounts, usernames, or email addresses on
+# a system or within a compromised environment.
+
+schema_version: "1.0"
+
+technique:
+  id: "T1087"
+  name: "Account Discovery"
+  tactic: "Discovery"
+  mitre_url: https://attack.mitre.org/techniques/T1087/
+  platforms: ["Linux"]
+  description: "Adversaries may attempt to get a listing of valid accounts, usernames, or email addresses on a system or within a compromised environment."
+  tags: ["post-compromise", "recon", "offline"]
+
+preconditions:
+  required_privilege: "user"
+  required_tools: ["cut"]
+  environment:
+    os_family: "Linux"
+
+emulation:
+  timeout_seconds: 10
+  steps:
+    - id: "step1"
+      name: "List all accounts"
+      interpreter: "bash"
+      command: "cut -d: -f1 /etc/passwd"
+      working_dir: "/tmp"
+      env:
+        LANG: "C"
+      expect:
+        exit_code: 0
+        stdout_contains: ["root"]
+
+telemetry:
+  expectations:
+    - id: "proc_exec"
+      type: "process_start"
+      match:
+        process_name: "cut"
+      required_for_logged: true
+    - id: "file_read_passwd"
+      type: "file_access"
+      match:
+        path: "/etc/passwd"
+        access: "read"
+      required_for_logged: true
+
+detection:
+  tier: 2
+  rules:
+    - id: "map_to_t1087"
+      type: "attck_mapping"
+      when:
+        all:
+          - telemetry_expectation_met: "proc_exec"
+          - telemetry_expectation_met: "file_read_passwd"
+      then: 
+        detected: true
+        confidence: 0.70
+        reason: "Reading /etc/passwd to enumerate local accounts is consistent with Account Discovery (T1087)."
+
+safety:                             # Why this won't get rejected?
+  destructive: false                # No destructive actions
+  network_required: false           # No network attacks
+  forbidden_patterns:               # Tells Python engine DO NOT EXECUTE THESE CODES
+    - "rm -rf"                      # rm(remove) -rf(everything inside with no promtes)
+    - "mkfs"                        # mkfs = Make filesystem (can be used to erase a disk)
+    - "dd if="                      # Overwirtes an entire disk with zeros
+    - ":(){:|:&};:"                 # Fork Bomb (DDoS)
+    - "shutdown"                    # Shuts sown or reboots the system
+  max_runtime_seconds: 10
